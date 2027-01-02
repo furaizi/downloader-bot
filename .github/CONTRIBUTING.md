@@ -112,7 +112,7 @@ For testing production behavior locally:
 ```bash
 SPRING_PROFILES_ACTIVE=prod docker compose --profile monitoring up -d
 ```
-Production deployment runs automatically via GitHub Actions and AWS SSM when a release tag (v*) is created.
+Production deployment runs automatically via GitHub Actions and AWS SSM when a release is published.
 
 ## Tips
 - Keep PRs small and focused.

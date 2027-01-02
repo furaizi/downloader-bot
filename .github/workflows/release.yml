@@ -1,23 +1,24 @@
-name: Publish Docker image to GHCR
+name: Release
 
 on:
   release:
     types: [ published ]
-
-permissions:
-  contents: write
-  packages: write
-  attestations: read
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to deploy, for example 1.1.5
+        required: true
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  docker:
+  publish:
+    if: github.event_name == 'release'
+    permissions:
+      contents: write
+      packages: write
+      attestations: read
     runs-on: ubuntu-latest
 
     steps:
@@ -78,3 +79,46 @@ jobs:
           files: |
             out/config.tar.gz
             out/config.tar.gz.sha256
+
+  deploy:
+    needs: publish
+    # A manual run skips publish and deploys a version that is already published.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      id-token: write
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy via SSM
+        env:
+          TAG: ${{ inputs.version || github.event.release.tag_name }}
+        run: |
+          COMMAND_ID=$(aws ssm send-command \
+            --document-name downloader-bot-deploy \
+            --targets Key=tag:Name,Values=downloader-bot \
+            --parameters "Version=${TAG#v}" \
+            --query Command.CommandId --output text)
+          echo "SSM command: $COMMAND_ID"
+
+          STATUS=Pending
+          while [[ "$STATUS" =~ ^(Pending|InProgress|Delayed|None)$ ]]; do
+            sleep 10
+            STATUS=$(aws ssm list-command-invocations --command-id "$COMMAND_ID" \
+              --query 'CommandInvocations[0].Status' --output text)
+            echo "$STATUS"
+          done
+
+          aws ssm list-command-invocations --command-id "$COMMAND_ID" --details \
+            --query 'CommandInvocations[0].CommandPlugins[0].Output' --output text
+          [ "$STATUS" = Success ]
