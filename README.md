@@ -64,11 +64,11 @@ This means you can freely edit `config/application.yml` locally and the bot will
 If the file is removed, the application falls back to the internal defaults packaged inside the JAR.
 
 ## Deployment
-Each published release runs the [`Release`](./.github/workflows/release.yml) workflow: it publishes the Docker image and then deploys it to an AWS EC2 instance via AWS SSM.
+Each published release runs the [`Release`](./.github/workflows/release.yml) workflow: it publishes the Docker image and deploys it to an AWS EC2 instance via AWS SSM.
 
-To deploy an already published version again or roll back, run the workflow by hand and enter the version:
+To deploy a published version again or roll back:
 ```bash
-gh workflow run release.yml -f version=1.1.5
+gh workflow run deploy.yml -f version=1.1.5
 ```
 
 Builds and tests are verified in CI before release:

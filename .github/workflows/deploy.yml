@@ -1,0 +1,56 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version, for example 1.1.5
+        type: string
+        required: true
+
+permissions:
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy via SSM
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          COMMAND_ID=$(aws ssm send-command \
+            --document-name downloader-bot-deploy \
+            --targets Key=tag:Name,Values=downloader-bot \
+            --parameters "Version=$VERSION" \
+            --query Command.CommandId --output text)
+          echo "SSM command: $COMMAND_ID"
+
+          STATUS=Pending
+          while [[ "$STATUS" =~ ^(Pending|InProgress|Delayed|None)$ ]]; do
+            sleep 10
+            STATUS=$(aws ssm list-command-invocations --command-id "$COMMAND_ID" \
+              --query 'CommandInvocations[0].Status' --output text)
+            echo "$STATUS"
+          done
+
+          aws ssm list-command-invocations --command-id "$COMMAND_ID" --details \
+            --query 'CommandInvocations[0].CommandPlugins[0].Output' --output text
+          [ "$STATUS" = Success ]
