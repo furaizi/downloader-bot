@@ -64,7 +64,12 @@ This means you can freely edit `config/application.yml` locally and the bot will
 If the file is removed, the application falls back to the internal defaults packaged inside the JAR.
 
 ## Deployment
-Each release tag (`v*`) triggers automatic deployment to an AWS EC2 instance via GitHub Actions and AWS SSM.
+Each published release runs the [`Release`](./.github/workflows/release.yml) workflow: it publishes the Docker image and deploys it to an AWS EC2 instance via AWS SSM.
+
+To deploy a published version again or roll back:
+```bash
+gh workflow run deploy.yml -f version=1.1.5
+```
 
 Builds and tests are verified in CI before release:
 - Linting: Detekt, Ktlint

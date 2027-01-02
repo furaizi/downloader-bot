@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  release:
+    types: [ published ]
+
+permissions:
+  contents: read
+
+jobs:
+  attach-configs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Package configs
+        run: |
+          mkdir -p out
+          tar -czf out/config.tar.gz compose.yml prometheus.yml monitoring config
+          sha256sum out/config.tar.gz | tee out/config.tar.gz.sha256
+
+      - name: Attach config.tar.gz to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: |
+            out/config.tar.gz
+            out/config.tar.gz.sha256
+
+      - name: Get version from the tag
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: attach-configs
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      ref: ${{ github.event.release.tag_name }}
+      version: ${{ needs.attach-configs.outputs.version }}
+
+  deploy:
+    needs: [ attach-configs, publish ]
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ needs.attach-configs.outputs.version }}
